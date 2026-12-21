@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
-const API = import.meta.env.VITE_API_URL || "http://localhost:8080/api";
+const API = import.meta.env.VITE_API_URL || `${import.meta.env.BASE_URL.replace(/\/$/, "")}/api`;
 const TEAMS = ["IBS", "MBS", "IMPS", "UPI", "CBDC"];
 
 async function request(path, token, options = {}) {

@@ -1,56 +1,75 @@
-# Payment Desk — phase one
+# Payment Desk
 
-A simple payment-note register for IBS, MBS, IMPS, UPI, and CBDC teams. Team users only see their own team's records; the configured administrator sees every team. Each record can include a payment-note file and multiple invoice/date/UTR references.
+Payment Desk is a team-based payment register for IBS, MBS, IMPS, UPI, and CBDC. The React frontend and Spring Boot Java API are packaged together in a WAR. The Oracle JDBC driver and backend application dependencies are embedded in the WAR; the Oracle database itself and uploaded files are external persistent data and must be backed up separately.
 
-Excel import is intentionally deferred to phase two.
+## Build the WAR
 
-## Requirements
+Requirements to build: Java 17+, Maven 3.9+, and internet access for the first dependency download. Maven automatically downloads a pinned Node.js runtime for the frontend build, installs its locked npm dependencies, builds the React app, and copies it into the WAR.
 
-- Java 17+
-- Maven 3.9+
-- Node.js 20+ and npm
-- Oracle Database (Oracle 19c+ or an Oracle Free container)
-
-## Oracle setup
-
-Create a schema user in your Oracle database, for example:
-
-```sql
-CREATE USER payment_app IDENTIFIED BY "use-a-strong-password";
-GRANT CONNECT, RESOURCE, CREATE VIEW, CREATE SEQUENCE, CREATE TABLE TO payment_app;
-ALTER USER payment_app QUOTA UNLIMITED ON USERS;
-```
-
-The application creates/updates its tables and sequences on startup. For production, manage schema changes with reviewed database migrations rather than `ddl-auto=update`.
-
-## Run locally
-
-Set environment variables for your database and admin account (change the JWT secret to a random value of at least 32 bytes):
-
-```sh
-export ORACLE_URL='jdbc:oracle:thin:@localhost:1521/FREEPDB1'
-export ORACLE_USERNAME='payment_app'
-export ORACLE_PASSWORD='use-a-strong-password'
-export JWT_SECRET='replace-with-a-random-secret-at-least-32-bytes-long'
-export ADMIN_USERNAME='admin'
-export ADMIN_PASSWORD='change-this-admin-password'
-```
-
-Start the backend:
+From the project root:
 
 ```sh
 cd backend
-mvn spring-boot:run
+mvn clean package
 ```
 
-Start the frontend in another terminal:
+The artifact is:
+
+```text
+backend/target/payment-tracker-0.0.1-SNAPSHOT.war
+```
+
+## Run the WAR directly
+
+The WAR is executable and includes its embedded Tomcat server. On a machine with Java 17+, copy the WAR there and configure access to an Oracle database:
+
+```sh
+export ORACLE_URL='jdbc:oracle:thin:@db-host:1521/FREEPDB1'
+export ORACLE_USERNAME='payment_app'
+export ORACLE_PASSWORD='your-database-password'
+export JWT_SECRET='a-random-secret-of-at-least-32-characters'
+export ADMIN_USERNAME='admin'
+export ADMIN_PASSWORD='a-strong-admin-password'
+export UPLOAD_DIR='/var/lib/payment-tracker/uploads'
+java -jar payment-tracker-0.0.1-SNAPSHOT.war
+```
+
+Open `http://localhost:8080`. The Oracle database must be reachable from the host running the app. On startup, Hibernate creates/updates application tables. The configured admin account is created if it does not already exist. Keep credentials outside source control and use a durable, backed-up directory for `UPLOAD_DIR`.
+
+## Deploy to a local Tomcat server
+
+Use Tomcat 10.1 or later and Java 17+. Configure the environment variables above for the Tomcat service account (Tomcat must be able to reach Oracle and write to `UPLOAD_DIR`), then copy the WAR into Tomcat's `webapps` directory. Start/restart Tomcat. The application is normally available at:
+
+```text
+http://localhost:8080/payment-tracker-0.0.1-SNAPSHOT/
+```
+
+If you rename the WAR to `ROOT.war`, Tomcat deploys it at `/`. Use HTTPS for any network-accessible deployment.
+
+## Oracle database setup
+
+The Oracle JDBC driver is included in the WAR, but Oracle Database is not. Create a schema user in your Oracle PDB and grant the required privileges:
+
+```sql
+CREATE USER payment_app IDENTIFIED BY "use-a-strong-password";
+GRANT CREATE SESSION, CREATE TABLE, CREATE SEQUENCE TO payment_app;
+ALTER USER payment_app QUOTA UNLIMITED ON USERS;
+```
+
+Use the PDB's service name in `ORACLE_URL`, for example `jdbc:oracle:thin:@localhost:1521/FREEPDB1`.
+
+## Local frontend development
+
+Run the backend on port 8080, then in another terminal:
 
 ```sh
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
-Open http://localhost:5173. New users can sign up with a team and a password of at least eight characters. The admin account is created from `ADMIN_USERNAME` and `ADMIN_PASSWORD` on first startup; admin accounts cannot be created through public signup. Set `UPLOAD_DIR` to durable storage if payment-note uploads must survive application redeploys. The default upload size limit is 15 MB.
+Open http://localhost:5173. Vite proxies `/api` requests to the local backend.
 
-The API listens on port 8080 by default. Set `VITE_API_URL` at frontend build/dev time to override `http://localhost:8080/api`.
+## Persistence and backup
+
+Oracle holds users, payment entries, and invoices. Uploaded payment-note files live under `UPLOAD_DIR`; they are not stored inside Oracle or in the WAR. Back up the Oracle database and upload directory together. Replacing the WAR should not replace either data store.
