@@ -2,6 +2,7 @@ package com.paymenttracker.invoice;
 
 import com.paymenttracker.payment.PaymentRecord;
 import jakarta.persistence.*;
+import java.time.Instant;
 import java.time.LocalDate;
 
 @Entity
@@ -31,6 +32,12 @@ public class Invoice {
     @JoinColumn(name = "PAYMENT_RECORD_ID", nullable = false)
     private PaymentRecord paymentRecord;
 
+    @Column(name = "CREATED_AT", updatable = false)
+    private Instant createdAt;
+
+    @Column(name = "UPDATED_AT")
+    private Instant updatedAt;
+
     protected Invoice() {}
 
     public Invoice(String invoiceNumber, LocalDate invoiceDate, String utrNumber, String invoiceFileName,
@@ -43,11 +50,34 @@ public class Invoice {
         this.paymentRecord = paymentRecord;
     }
 
+    public void update(String invoiceNumber, LocalDate invoiceDate, String utrNumber,
+                       String invoiceFileName, String invoiceStoragePath) {
+        this.invoiceNumber = invoiceNumber;
+        this.invoiceDate = invoiceDate;
+        this.utrNumber = utrNumber;
+        this.invoiceFileName = invoiceFileName;
+        this.invoiceStoragePath = invoiceStoragePath;
+    }
+
+    @PrePersist
+    void setCreationTimestamps() {
+        Instant now = Instant.now();
+        createdAt = now;
+        updatedAt = now;
+    }
+
+    @PreUpdate
+    void setUpdatedTimestamp() {
+        updatedAt = Instant.now();
+    }
+
     public Long getId() { return id; }
     public String getInvoiceNumber() { return invoiceNumber; }
     public LocalDate getInvoiceDate() { return invoiceDate; }
     public String getUtrNumber() { return utrNumber; }
     public String getInvoiceFileName() { return invoiceFileName; }
     public String getInvoiceStoragePath() { return invoiceStoragePath; }
+    public Instant getCreatedAt() { return createdAt; }
+    public Instant getUpdatedAt() { return updatedAt; }
     public PaymentRecord getPaymentRecord() { return paymentRecord; }
 }

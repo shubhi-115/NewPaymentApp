@@ -120,6 +120,19 @@ tbody tr:last-child > td { border-bottom: 0; }
 .invoice-form label { flex: 1; }
 .invoice-form input { min-width: 100px; }
 .invoice-form .button { flex: none; }
+.row-actions { display: flex; align-items: center; gap: 12px; }
+.file-link:disabled { cursor: not-allowed; opacity: .5; }
+.invoice-edit-form { display: grid; grid-template-columns: repeat(4, minmax(140px, 1fr)) auto; align-items: end; gap: 10px; padding: 12px; background: #f7faf7; }
+.invoice-edit-form .button { min-height: 40px; }
+.admin-users-card { overflow: hidden; }
+.users-table td { min-width: 90px; }
+.users-table .user-actions-cell { min-width: 280px; }
+.status-badge { display: inline-block; border-radius: 20px; padding: 5px 9px; font-size: 10px; font-weight: 700; }
+.status-badge.active { color: #367257; background: #eaf5ee; }
+.status-badge.inactive { color: #8d5d4c; background: #fbefeb; }
+.password-reset-form { display: flex; align-items: flex-end; gap: 9px; margin-top: 12px; }
+.password-reset-form label { flex: 1; min-width: 170px; }
+.password-reset-form .button { flex: none; }
 .preview-backdrop { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 24px; background: #10251f99; }
 .preview-dialog { width: min(100%, 1000px); height: min(90vh, 780px); display: flex; flex-direction: column; overflow: hidden; border-radius: 12px; background: white; box-shadow: 0 24px 80px #10251f55; }
 .preview-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 15px; padding: 17px 20px; border-bottom: 1px solid var(--line); }
@@ -139,6 +152,10 @@ tbody tr:last-child > td { border-bottom: 0; }
   .form-grid { grid-template-columns: 1fr; }
   .form-grid .full { grid-column: auto; }
   .invoice-form { align-items: stretch; flex-direction: column; }
+  .invoice-edit-form { grid-template-columns: 1fr; }
+  .password-reset-form { align-items: stretch; flex-direction: column; }
+  .password-reset-form label { min-width: 0; }
+  .row-actions { flex-wrap: wrap; }
   .auth-card { padding: 30px 24px; }
   .preview-backdrop { padding: 10px; }
   .preview-dialog { height: 94vh; }

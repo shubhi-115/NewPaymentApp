@@ -16,14 +16,19 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
 import org.springframework.http.HttpStatus;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Service
 public class PaymentService {
+    private static final Logger logger = LoggerFactory.getLogger(PaymentService.class);
     private final PaymentRepository payments;
     private final UserRepository users;
     private final Path uploadDirectory;
@@ -78,6 +83,52 @@ public class PaymentService {
                 team, user.getPfNumber()));
     }
 
+    @Transactional
+    public PaymentRecord update(String pfNumber, Long id, String requestedTeam, CreatePaymentRequest request,
+                                MultipartFile replacementFile) throws IOException {
+        if (request.submittedDate() == null || !request.submittedDate().isBefore(LocalDate.now())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Date submitted must be before today.");
+        }
+        PaymentRecord payment = get(pfNumber, id);
+        if (payment.getInvoices().stream()
+                .anyMatch(invoice -> invoice.getInvoiceDate().isBefore(request.submittedDate()))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Payment date cannot be later than an existing invoice date.");
+        }
+        AppUser user = user(pfNumber);
+        Team team = payment.getTeam();
+        if (isAdmin(user) && StringUtils.hasText(requestedTeam)) {
+            try {
+                team = Team.valueOf(requestedTeam.trim().toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException exception) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a valid team.");
+            }
+        }
+
+        StoredFile replacement = replacementFile == null || replacementFile.isEmpty()
+                ? null : store(replacementFile, "payment-note");
+        String oldStoragePath = payment.getNoteStoragePath();
+        payment.update(request.submittedDate(),
+                replacement == null ? payment.getNoteFileName() : replacement.originalName(),
+                replacement == null ? oldStoragePath : replacement.path(),
+                request.type(), request.details().trim(),
+                StringUtils.hasText(request.poNumber()) ? request.poNumber().trim() : null, team);
+        try {
+            PaymentRecord saved = payments.saveAndFlush(payment);
+            if (replacement != null && StringUtils.hasText(oldStoragePath)) deleteAfterCommit(oldStoragePath);
+            return saved;
+        } catch (RuntimeException exception) {
+            if (replacement != null) {
+                try {
+                    deleteStoredFile(replacement.path());
+                } catch (IOException cleanupException) {
+                    exception.addSuppressed(cleanupException);
+                }
+            }
+            throw exception;
+        }
+    }
+
     @Transactional(readOnly = true)
     public PaymentRecord get(String pfNumber, Long id) {
         AppUser user = user(pfNumber);
@@ -106,6 +157,24 @@ public class PaymentService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment note file not found.");
         }
         return resource;
+    }
+
+    public void deleteStoredFile(String storedPath) throws IOException {
+        Path path = Paths.get(storedPath).toAbsolutePath().normalize();
+        if (path.startsWith(uploadDirectory)) Files.deleteIfExists(path);
+    }
+
+    public void deleteAfterCommit(String storedPath) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                try {
+                    deleteStoredFile(storedPath);
+                } catch (IOException exception) {
+                    logger.error("Could not remove a replaced upload after saving its replacement.", exception);
+                }
+            }
+        });
     }
 
     private StoredFile store(MultipartFile file, String fallbackName) throws IOException {

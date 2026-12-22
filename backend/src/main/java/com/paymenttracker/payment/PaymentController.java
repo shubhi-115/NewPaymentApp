@@ -57,6 +57,22 @@ public class PaymentController {
         return PaymentResponse.from(saved);
     }
 
+    @PutMapping(value = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Transactional
+    public PaymentResponse update(
+            Authentication authentication,
+            @PathVariable Long id,
+            @RequestParam(value = "team", required = false) String team,
+            @RequestParam("submittedDate") @NotNull @jakarta.validation.constraints.Past LocalDate submittedDate,
+            @RequestParam("type") @NotNull PaymentType type,
+            @RequestParam("details") @NotBlank @Size(max = 2000) String details,
+            @RequestParam(value = "poNumber", required = false) @Size(max = 120) String poNumber,
+            @RequestPart(value = "paymentNote", required = false) MultipartFile paymentNote) throws IOException {
+        var saved = paymentService.update(authentication.getName(), id, team,
+                new PaymentService.CreatePaymentRequest(submittedDate, type, details, poNumber), paymentNote);
+        return PaymentResponse.from(saved);
+    }
+
     @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public SpreadsheetImportService.ImportResult importPayments(
             Authentication authentication,
@@ -97,6 +113,19 @@ public class PaymentController {
                 new CreateInvoiceRequest(invoiceNumber, invoiceDate, utrNumber), invoiceFile));
     }
 
+    @PutMapping(value = "/{id}/invoices/{invoiceId}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Transactional
+    public InvoiceResponse updateInvoice(Authentication authentication, @PathVariable Long id,
+                                         @PathVariable Long invoiceId,
+                                         @RequestParam("invoiceNumber") @NotBlank @Size(max = 120) String invoiceNumber,
+                                         @RequestParam("invoiceDate") @NotNull LocalDate invoiceDate,
+                                         @RequestParam(value = "utrNumber", required = false) @Size(max = 120) String utrNumber,
+                                         @RequestPart(value = "invoiceFile", required = false) MultipartFile invoiceFile)
+            throws IOException {
+        return InvoiceResponse.from(invoiceService.update(authentication.getName(), id, invoiceId,
+                new CreateInvoiceRequest(invoiceNumber, invoiceDate, utrNumber), invoiceFile));
+    }
+
     @PostMapping(value = "/{id}/invoices/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public SpreadsheetImportService.ImportResult importInvoices(Authentication authentication,
                                                                  @PathVariable Long id,
@@ -122,11 +151,13 @@ public class PaymentController {
 
     public record PaymentResponse(Long id, LocalDate submittedDate, String noteFileName, PaymentType type,
                                  String details, String poNumber, String team, String createdBy,
+                                 java.time.Instant createdAt, java.time.Instant updatedAt,
                                  List<InvoiceResponse> invoices) {
         static PaymentResponse from(PaymentRecord payment) {
             return new PaymentResponse(payment.getId(), payment.getSubmittedDate(), payment.getNoteFileName(),
                     payment.getType(), payment.getDetails(), payment.getPoNumber(), payment.getTeam().name(),
-                    payment.getCreatedBy(), payment.getInvoices().stream().map(InvoiceResponse::from).toList());
+                    payment.getCreatedBy(), payment.getCreatedAt(), payment.getUpdatedAt(),
+                    payment.getInvoices().stream().map(InvoiceResponse::from).toList());
         }
     }
 
@@ -136,10 +167,11 @@ public class PaymentController {
             @Size(max = 120) String utrNumber) {}
 
     public record InvoiceResponse(Long id, String invoiceNumber, LocalDate invoiceDate, String utrNumber,
-                                  String invoiceFileName) {
+                                  String invoiceFileName, java.time.Instant createdAt, java.time.Instant updatedAt) {
         static InvoiceResponse from(Invoice invoice) {
             return new InvoiceResponse(invoice.getId(), invoice.getInvoiceNumber(),
-                    invoice.getInvoiceDate(), invoice.getUtrNumber(), invoice.getInvoiceFileName());
+                    invoice.getInvoiceDate(), invoice.getUtrNumber(), invoice.getInvoiceFileName(),
+                    invoice.getCreatedAt(), invoice.getUpdatedAt());
         }
     }
 }

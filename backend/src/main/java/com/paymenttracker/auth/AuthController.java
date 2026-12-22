@@ -47,7 +47,8 @@ public class AuthController {
     @PostMapping("/login")
     public AuthResponse login(@Valid @RequestBody LoginRequest request) {
         AppUser user = users.findByPfNumber(request.pfNumber().trim())
-                .filter(account -> passwordEncoder.matches(request.password(), account.getPasswordHash()))
+                .filter(account -> account.isActive()
+                        && passwordEncoder.matches(request.password(), account.getPasswordHash()))
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.UNAUTHORIZED, "PF number or password is incorrect."));
         return response(user);

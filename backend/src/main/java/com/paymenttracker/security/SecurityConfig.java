@@ -1,6 +1,7 @@
 package com.paymenttracker.security;
 
 import com.paymenttracker.user.UserRepository;
+import com.paymenttracker.user.AppUser;
 import java.util.List;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -24,6 +25,7 @@ public class SecurityConfig {
     @Bean
     UserDetailsService userDetailsService(UserRepository users) {
         return pfNumber -> users.findByPfNumber(pfNumber)
+                .filter(AppUser::isActive)
                 .map(account -> User.withUsername(account.getPfNumber())
                         .password(account.getPasswordHash())
                         .authorities("ROLE_" + account.getRole())
@@ -45,6 +47,7 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**").permitAll()
+                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/", "/index.html", "/assets/**", "/favicon.ico").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(errors -> errors.authenticationEntryPoint(

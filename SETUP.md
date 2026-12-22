@@ -130,4 +130,5 @@ Install [Postman](https://www.postman.com/downloads/) and import [the Payment De
 
 - The PF number is an ID, not a password. Public signup creates team users, not admins.
 - On an existing database, setting `ADMIN_PASSWORD` does not overwrite an existing admin account's password.
+- Admins can use **Manage users** to reset passwords or deactivate/reactivate accounts. Deactivation is reversible and preserves payment history.
 - This shared password is for local testing only. Do not use it for production or expose Oracle ports to the internet.

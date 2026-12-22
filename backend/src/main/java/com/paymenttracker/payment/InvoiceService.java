@@ -44,6 +44,42 @@ public class InvoiceService {
         return invoices.save(invoice);
     }
 
+    @Transactional
+    public Invoice update(String pfNumber, Long paymentId, Long invoiceId,
+                          PaymentController.CreateInvoiceRequest request, MultipartFile replacementFile)
+            throws IOException {
+        PaymentRecord payment = payments.get(pfNumber, paymentId);
+        Invoice invoice = invoices.findByIdAndPaymentRecordId(invoiceId, paymentId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Invoice not found."));
+        if (request.invoiceDate() == null || request.invoiceDate().isBefore(payment.getSubmittedDate())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Invoice date must be on or after the payment submitted date.");
+        }
+        PaymentService.StoredFile replacement = replacementFile == null || replacementFile.isEmpty()
+                ? null : payments.storeInvoiceFile(replacementFile);
+        String oldStoragePath = invoice.getInvoiceStoragePath();
+        invoice.update(request.invoiceNumber().trim(), request.invoiceDate(),
+                request.utrNumber() == null || request.utrNumber().isBlank() ? null : request.utrNumber().trim(),
+                replacement == null ? invoice.getInvoiceFileName() : replacement.originalName(),
+                replacement == null ? oldStoragePath : replacement.path());
+        try {
+            Invoice saved = invoices.saveAndFlush(invoice);
+            if (replacement != null && StringUtils.hasText(oldStoragePath)) {
+                payments.deleteAfterCommit(oldStoragePath);
+            }
+            return saved;
+        } catch (RuntimeException exception) {
+            if (replacement != null) {
+                try {
+                    payments.deleteStoredFile(replacement.path());
+                } catch (IOException cleanupException) {
+                    exception.addSuppressed(cleanupException);
+                }
+            }
+            throw exception;
+        }
+    }
+
     @Transactional(readOnly = true)
     public Invoice get(String pfNumber, Long paymentId, Long invoiceId) {
         payments.get(pfNumber, paymentId);

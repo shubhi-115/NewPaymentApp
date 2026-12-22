@@ -3,6 +3,7 @@ package com.paymenttracker.payment;
 import com.paymenttracker.invoice.Invoice;
 import com.paymenttracker.user.Team;
 import jakarta.persistence.*;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -41,6 +42,12 @@ public class PaymentRecord {
     @Column(name = "CREATED_BY", nullable = false, length = 80)
     private String createdBy;
 
+    @Column(name = "CREATED_AT", updatable = false)
+    private Instant createdAt;
+
+    @Column(name = "UPDATED_AT")
+    private Instant updatedAt;
+
     @OneToMany(mappedBy = "paymentRecord", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("id ASC")
     private List<Invoice> invoices = new ArrayList<>();
@@ -59,6 +66,29 @@ public class PaymentRecord {
         this.createdBy = createdBy;
     }
 
+    public void update(LocalDate submittedDate, String noteFileName, String noteStoragePath,
+                       PaymentType type, String details, String poNumber, Team team) {
+        this.submittedDate = submittedDate;
+        this.noteFileName = noteFileName;
+        this.noteStoragePath = noteStoragePath;
+        this.type = type;
+        this.details = details;
+        this.poNumber = poNumber;
+        this.team = team;
+    }
+
+    @PrePersist
+    void setCreationTimestamps() {
+        Instant now = Instant.now();
+        createdAt = now;
+        updatedAt = now;
+    }
+
+    @PreUpdate
+    void setUpdatedTimestamp() {
+        updatedAt = Instant.now();
+    }
+
     public Long getId() { return id; }
     public LocalDate getSubmittedDate() { return submittedDate; }
     public String getNoteFileName() { return noteFileName; }
@@ -68,5 +98,7 @@ public class PaymentRecord {
     public String getPoNumber() { return poNumber; }
     public Team getTeam() { return team; }
     public String getCreatedBy() { return createdBy; }
+    public Instant getCreatedAt() { return createdAt; }
+    public Instant getUpdatedAt() { return updatedAt; }
     public List<Invoice> getInvoices() { return invoices; }
 }

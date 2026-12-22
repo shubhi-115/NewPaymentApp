@@ -1,0 +1,175 @@
+# Payment Desk — Developer Notes
+
+This file is a technical map of the repository, API, local setup, and deployment considerations. It contains no credentials.
+
+## 1. Architecture
+
+```text
+Browser
+  React UI
+    └── /api/* ──> Spring Boot REST API
+                     ├── Oracle: users, payments, invoices, file metadata
+                     └── UPLOAD_DIR: uploaded payment notes and invoice files
+```
+
+In development, Vite serves React on port `5173` and proxies `/api` to Spring Boot on port `8080`. Maven builds the React app and packages it with Spring Boot as an executable WAR. Oracle and uploaded files remain external to the WAR.
+
+### Request flow
+
+1. The UI posts credentials to `/api/auth/login` or `/api/auth/signup`.
+2. The API checks or creates an account, stores passwords as BCrypt hashes, and returns a JWT.
+3. The UI sends the JWT as `Authorization: Bearer <token>` on protected requests.
+4. The JWT filter loads the account on each request. Inactive users are not authenticated.
+5. Services enforce team access, validate dates and fields, save database rows, and store files using generated disk names.
+
+Team users see records for their own team. Admins can view all teams, filter by team, choose a team for new/imported payments, and manage accounts.
+
+## 2. Repository map
+
+- `backend/src/main/java/com/paymenttracker/auth/` — signup and login.
+- `backend/src/main/java/com/paymenttracker/payment/` — payment API, services, repositories, upload handling, and Excel import.
+- `backend/src/main/java/com/paymenttracker/invoice/` — invoice entity and repository.
+- `backend/src/main/java/com/paymenttracker/user/` — user/team models, admin user management, and Oracle team/status migration.
+- `backend/src/main/java/com/paymenttracker/security/` — JWT handling, password encoder, authorization, and CORS.
+- `backend/src/main/resources/application.yml` — server, Oracle, JWT, admin-seed, and storage settings.
+- `backend/src/test/` — backend unit tests.
+- `frontend/src/` — React application and CSS.
+- `frontend/vite.config.js` — development server and `/api` proxy.
+- `postman/Payment Desk.postman_collection.json` — importable Postman requests.
+- `backend/target/` and `frontend/dist/` — generated build output; do not edit by hand.
+- `UPLOAD_DIR` — persistent uploaded files; do not commit or zip in place while the app uses it.
+- `IMPORT_DIR` — staging area for Excel-import attachment paths.
+
+## 3. API reference
+
+All endpoints are under `/api`. Except for signup/login, requests require a bearer token. JSON endpoints use `Content-Type: application/json`; file operations use `multipart/form-data`.
+
+| Method and path | Request | Purpose |
+|---|---|---|
+| `POST /api/auth/signup` | JSON `{ "pfNumber": "1234567", "password": "...", "team": "MBS" }` | Create an active team user. PF number is exactly seven digits; password is 8–72 characters. Signup cannot create admins. |
+| `POST /api/auth/login` | JSON `{ "pfNumber": "1234567", "password": "..." }` | Sign in and receive `{ token, pfNumber, role, team }`. |
+| `GET /api/payments` | Optional `?team=ALL` or `?team=RRB` | List records. Admins can filter; team users are always restricted to their team. |
+| `POST /api/payments` | Multipart: `submittedDate`, `type`, `details`, `paymentNote`; optional `poNumber`; admin also supplies `team` | Create a payment note. Payment-note file is required. |
+| `PUT /api/payments/{id}` | Same multipart fields as create; `paymentNote` is optional | Edit payment fields. A new file replaces the old attachment; omit it to keep the current file. Admins may also change team. |
+| `POST /api/payments/import` | Multipart `workbook`; admin also supplies `team` | Import payment rows from `.xlsx`. |
+| `GET /api/payments/{id}/payment-note` | Optional `?download=true` | Preview or download the payment-note file. |
+| `GET /api/payments/{id}/invoices` | — | List invoices for a payment. |
+| `POST /api/payments/{id}/invoices` | Multipart `invoiceNumber`, `invoiceDate`; optional `utrNumber`, `invoiceFile` | Add an invoice. |
+| `PUT /api/payments/{id}/invoices/{invoiceId}` | Same multipart fields as invoice create; `invoiceFile` optional | Edit invoice fields and optionally replace its file. |
+| `POST /api/payments/{id}/invoices/import` | Multipart `workbook` | Import invoice rows for one payment. |
+| `GET /api/payments/{paymentId}/invoices/{invoiceId}/file` | Optional `?download=true` | Preview or download an invoice file. |
+| `GET /api/admin/users` | Admin JWT | List user IDs, PF numbers, roles, teams, and active states. Password hashes are never returned. |
+| `PUT /api/admin/users/{id}/password` | JSON `{ "password": "new temporary password" }` | Admin resets a password. Use 8–72 characters and share the new password securely outside the app. |
+| `PUT /api/admin/users/{id}/status` | JSON `{ "active": false }` or `{ "active": true }` | Soft-deactivate/reactivate an account. Deactivation preserves payment records, invoices, and files. |
+
+Payment, invoice, and admin user responses include `createdAt` and `updatedAt` timestamps. The UI displays them in the respective tables using the browser's local time zone. User creation sets both values together; password resets and account-status changes refresh `updatedAt`.
+
+Payment dates must be before today. An invoice date must be on or after its payment date. Team users can edit records in their own team; admins can edit across teams. The API has no permanent user-delete endpoint. It prevents an admin from deactivating themself or the last active admin.
+
+An admin password reset does not currently revoke already-issued JWTs; existing tokens expire according to `JWT_EXPIRATION_MS` (24 hours by default). There is no self-service password-change endpoint yet.
+
+## 4. Database and file storage
+
+Oracle contains:
+
+- `APP_USERS` — PF number, BCrypt password hash, team, role, active state.
+- `PAYMENT_RECORDS` — submitted date, type, details, PO number, team, creator, and payment-note file path.
+- `INVOICES` — invoice number/date, UTR, payment relationship, and optional invoice-file path.
+
+The actual files are stored separately under `UPLOAD_DIR`; Oracle stores their names and paths. Excel-import attachments must be inside `IMPORT_DIR`; successful imports copy them into `UPLOAD_DIR`.
+
+The app currently uses `spring.jpa.hibernate.ddl-auto=update`. On startup, `TeamConstraintMigrator` updates existing Oracle team constraints, migrates older accounts to the active status, and adds audit timestamps. Old payment/invoice records are backfilled from their submitted/invoice dates; legacy user accounts receive the migration-time timestamp because their original creation times were not stored. For a production database, prefer reviewed schema migrations and a backup/restore plan over relying indefinitely on automatic schema updates.
+
+### Should the active upload folder be zipped?
+
+**Do not zip or move files inside the active `UPLOAD_DIR` as a space-saving shortcut.** The database refers to individual file paths, and the app expects to open those individual files. Moving them into a ZIP will break previews and downloads. PDFs and images are often already compressed, so ZIP may save little.
+
+Recommended approach:
+
+1. Set `UPLOAD_DIR` to a persistent data folder outside the source checkout, so repository/build folders do not grow with user uploads.
+2. Back up the database and upload directory together. A ZIP archive is fine as an offline backup, but restore by extracting files back to their expected paths before starting the app.
+3. To relocate existing files, stop writes and migrate the files **and** the corresponding database paths together; changing `UPLOAD_DIR` alone does not rewrite saved paths.
+4. For substantial growth or multiple app instances, use object storage or a shared persistent volume and update the application to store object keys instead of local paths.
+
+## 5. Environment variables
+
+Defaults are defined in `backend/src/main/resources/application.yml`.
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `SERVER_PORT` | Spring Boot HTTP port | `8080` |
+| `ORACLE_URL` | Oracle JDBC URL | `jdbc:oracle:thin:@localhost:1521/FREEPDB1` |
+| `ORACLE_USERNAME` | Application schema username | `payment_app` |
+| `ORACLE_PASSWORD` | Application schema password | `change_me` |
+| `JWT_SECRET` | HMAC key for signing JWTs; at least 32 characters | Development placeholder; **replace for every deployment** |
+| `JWT_EXPIRATION_MS` | JWT lifetime in milliseconds | `86400000` |
+| `ADMIN_PF_NUMBER` | Seven-digit admin PF number to seed | Empty |
+| `ADMIN_PASSWORD` | Initial admin password to seed | Empty |
+| `UPLOAD_DIR` | Persistent upload location | `./uploads` |
+| `IMPORT_DIR` | Excel attachment staging location | `./import-files` |
+| `VITE_API_URL` | Frontend API base URL at build time | Relative `/api` |
+
+Set both admin variables or neither. They create an admin only if that PF number is not already registered as an admin. Changing `ADMIN_PASSWORD` later does **not** change an existing stored password; use the admin reset API/UI instead.
+
+Never use the default Oracle password or JWT placeholder in a public deployment. Keep secrets in the host’s secret manager/environment, not source control. Use absolute storage paths in production because relative paths depend on the process working directory.
+
+## 6. Local development
+
+Prerequisites: Java 17+, Maven 3.9+, Oracle reachable at the configured JDBC URL, and Node/npm for directly running the frontend. The Maven frontend plugin pins/downloads Node for WAR builds.
+
+Start Oracle first. Create an application schema with the required privileges (do not connect the app as `SYS`):
+
+```sql
+CREATE USER payment_app IDENTIFIED BY "use-a-strong-password";
+GRANT CREATE SESSION, CREATE TABLE, CREATE SEQUENCE TO payment_app;
+ALTER USER payment_app QUOTA UNLIMITED ON USERS;
+```
+
+In a terminal, configure the backend and run it:
+
+```sh
+export ORACLE_URL='jdbc:oracle:thin:@localhost:1521/FREEPDB1'
+export ORACLE_USERNAME='payment_app'
+export ORACLE_PASSWORD='set-this-securely'
+export JWT_SECRET="$(openssl rand -base64 48)"
+export ADMIN_PF_NUMBER='1234567'
+export ADMIN_PASSWORD='set-a-strong-admin-password'
+export UPLOAD_DIR="$HOME/.local/share/payment-tracker/uploads"
+export IMPORT_DIR="$HOME/.local/share/payment-tracker/import-files"
+mkdir -p "$UPLOAD_DIR" "$IMPORT_DIR"
+mvn -f backend/pom.xml spring-boot:run
+```
+
+In another terminal:
+
+```sh
+cd frontend
+npm ci
+npm run dev
+```
+
+Open `http://localhost:5173`. To build and test the deployable WAR from the repository root:
+
+```sh
+mvn -f backend/pom.xml clean package
+java -jar backend/target/payment-tracker-0.0.1-SNAPSHOT.war
+```
+
+The frontend is then served from the backend’s origin, normally `http://localhost:8080`.
+
+## 7. Hosting
+
+The executable WAR can run on a Java 17 VM with its embedded Tomcat, or be deployed to Tomcat 10.1+. A straightforward production layout is:
+
+```text
+Internet → HTTPS reverse proxy → Java/WAR service → private Oracle database
+                                      └────────────→ persistent uploads/object storage
+```
+
+Host the WAR on a cloud VM or Java application host. Host Oracle separately on a managed Oracle service or a carefully maintained private database VM. Restrict database access to the application network; do not expose Oracle port `1521` publicly. Configure HTTPS, monitoring, database/file backups, strong unique secrets, and persistent upload storage.
+
+The current CORS configuration allows `http://localhost:5173`. Same-origin WAR deployment does not need a separate frontend CORS origin. If hosting the frontend separately, set `VITE_API_URL` to the backend’s HTTPS `/api` URL before building and change CORS to allow only the actual frontend domain—not `*`.
+
+## 8. Postman
+
+Import `postman/Payment Desk.postman_collection.json` using **Postman → Import → Files**. Configure its collection variables for the backend URL, admin password, a unique seven-digit signup PF number, signup password, and team. Run the login request before protected API calls. Requests that create accounts/payments/invoices write persistent data. Excel attachment references must resolve on the backend host under `IMPORT_DIR`.

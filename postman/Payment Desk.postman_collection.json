@@ -14,6 +14,8 @@
     { "key": "team", "value": "MBS" },
     { "key": "paymentId", "value": "" },
     { "key": "invoiceId", "value": "" },
+    { "key": "managedUserId", "value": "" },
+    { "key": "temporaryPassword", "value": "CHANGE_ME" },
     { "key": "adminToken", "value": "" },
     { "key": "userToken", "value": "" }
   ],
@@ -73,6 +75,56 @@
               ]
             },
             "url": "{{baseUrl}}/api/payments/import"
+          }
+        },
+        {
+          "name": "List users",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/users"
+          }
+        },
+        {
+          "name": "Reset user password",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"{{temporaryPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/admin/users/{{managedUserId}}/password"
+          }
+        },
+        {
+          "name": "Deactivate user (soft delete)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"active\": false\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/admin/users/{{managedUserId}}/status"
+          }
+        },
+        {
+          "name": "Reactivate user",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"active\": true\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/admin/users/{{managedUserId}}/status"
           }
         }
       ]
@@ -168,6 +220,23 @@
           }
         },
         {
+          "name": "Edit payment note",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{userToken}}", "type": "string" }] },
+            "method": "PUT",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "submittedDate", "value": "2025-12-01", "type": "text" },
+                { "key": "type", "value": "REVENUE", "type": "text" },
+                { "key": "details", "value": "Updated by Postman", "type": "text" },
+                { "key": "poNumber", "value": "PO-POSTMAN-UPDATED", "type": "text" }
+              ]
+            },
+            "url": "{{baseUrl}}/api/payments/{{paymentId}}"
+          }
+        },
+        {
           "name": "Preview payment note (PDF response)",
           "request": {
             "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{userToken}}", "type": "string" }] },
@@ -228,6 +297,22 @@
             "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{userToken}}", "type": "string" }] },
             "method": "GET",
             "url": "{{baseUrl}}/api/payments/{{paymentId}}/invoices/{{invoiceId}}/file"
+          }
+        },
+        {
+          "name": "Edit invoice",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{userToken}}", "type": "string" }] },
+            "method": "PUT",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "invoiceNumber", "value": "INV-POSTMAN-UPDATED", "type": "text" },
+                { "key": "invoiceDate", "value": "2025-12-01", "type": "text" },
+                { "key": "utrNumber", "value": "UTR-POSTMAN-UPDATED", "type": "text" }
+              ]
+            },
+            "url": "{{baseUrl}}/api/payments/{{paymentId}}/invoices/{{invoiceId}}"
           }
         }
       ]

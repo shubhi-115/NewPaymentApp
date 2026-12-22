@@ -13,6 +13,8 @@
 /Users/shubhiagarwal/development/newpaymentapp/backend/src/main/java/com/paymenttracker/security/JwtAuthenticationFilter.java
 /Users/shubhiagarwal/development/newpaymentapp/backend/src/main/java/com/paymenttracker/security/JwtService.java
 /Users/shubhiagarwal/development/newpaymentapp/backend/src/main/java/com/paymenttracker/security/SecurityConfig.java
+/Users/shubhiagarwal/development/newpaymentapp/backend/src/main/java/com/paymenttracker/user/AdminUserController.java
+/Users/shubhiagarwal/development/newpaymentapp/backend/src/main/java/com/paymenttracker/user/AdminUserService.java
 /Users/shubhiagarwal/development/newpaymentapp/backend/src/main/java/com/paymenttracker/user/AppUser.java
 /Users/shubhiagarwal/development/newpaymentapp/backend/src/main/java/com/paymenttracker/user/Team.java
 /Users/shubhiagarwal/development/newpaymentapp/backend/src/main/java/com/paymenttracker/user/TeamConstraintMigrator.java
