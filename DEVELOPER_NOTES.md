@@ -206,6 +206,18 @@ Before choosing a platform, verify that it:
 
 Keep the app and UI on one origin where possible. If the platform hosts the frontend separately, configure `VITE_API_URL` and restrict CORS to that frontend’s domain. Managed platforms still run on servers behind the scenes; “no server” means the provider operates them for you.
 
+### Separate frontend, backend, and database
+
+Deploy these in order so each service URL is available for configuring the next one. Prefer providers in the same cloud/region to simplify secure Oracle networking.
+
+1. **Database:** Create an Oracle managed database and a dedicated application schema. Configure the database to accept connections only from the backend’s network or fixed egress address. Record its JDBC URL and credentials in the backend provider’s secret settings. If using Autonomous Database, configure the required wallet/TCPS connection. Back up the database before the app’s startup schema update.
+2. **Backend:** Create a managed Java 17 service from the repository. Set the build command to `mvn -f backend/pom.xml clean package` and the start command to `java -jar backend/target/payment-tracker-0.0.1-SNAPSHOT.war`. The platform builds the WAR from source; no local server or manual artifact upload is required. Set `ORACLE_URL`, `ORACLE_USERNAME`, `ORACLE_PASSWORD`, `JWT_SECRET`, `UPLOAD_DIR`, and `IMPORT_DIR`; set both `ADMIN_PF_NUMBER` and `ADMIN_PASSWORD` only if seeding the initial admin. Use persistent storage for the upload/import directories. If the provider offers only ephemeral disk, move uploads to object storage and update the app before relying on it in production. Note the backend’s HTTPS URL.
+3. **Frontend:** Create a static-site deployment from the same Git repository, with the `frontend` directory as its root, `npm ci && npm run build` as its build command, and `dist` as its publish directory. Set the build-time variable `VITE_API_URL` to the backend URL followed by `/api`, for example `https://api.example.com/api`. The actual URL must be the one assigned by your backend host.
+4. **Allow the frontend origin:** The current backend CORS setting allows only `http://localhost:5173`. Before the separate frontend can call the hosted API, update `SecurityConfig` to allow the exact production frontend origin (for example, `https://app.example.com`), then rebuild and redeploy the backend. Do not allow every origin. Rebuild the frontend after changing `VITE_API_URL`.
+5. **Domains and verification:** Add custom domains/DNS and HTTPS at each host if desired. Confirm the browser can load the frontend and call the API without CORS errors. Test login/signup, payments, invoice uploads/downloads, and Excel import. Verify uploaded files still exist after a backend redeploy.
+
+This split hosting arrangement is more configurable but requires cross-service networking, a production CORS origin, and durable file storage. If you do not need independent frontend releases, serving the React frontend from the backend app is simpler and avoids the separate frontend CORS configuration.
+
 ## 8. Postman
 
 Import `postman/Payment Desk.postman_collection.json` using **Postman → Import → Files**. Configure its collection variables for the backend URL, admin password, a unique seven-digit signup PF number, signup password, and team. Run the login request before protected API calls. Requests that create accounts/payments/invoices write persistent data. Excel attachment references must resolve on the backend host under `IMPORT_DIR`.
