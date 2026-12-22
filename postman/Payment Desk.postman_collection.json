@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "bd0f1b12-bd0e-4ab4-91d5-8a67d3e42f10",
     "name": "Payment Desk API",
-    "description": "Set the collection variables adminPfNumber, adminPassword, signupPfNumber, and signupPassword before running. For file fields, select a local PDF in Postman. Run requests in order.",
+    "description": "Set the collection variables adminPfNumber, adminPassword, signupPfNumber, and signupPassword before running. For file fields, select a local file in Postman. Excel imports read referenced attachment paths from the backend's configured import folder. Run requests in order.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -58,6 +58,21 @@
             "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
             "method": "GET",
             "url": "{{baseUrl}}/api/payments?team={{team}}"
+          }
+        },
+        {
+          "name": "Import payment workbook",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+            "method": "POST",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "team", "value": "{{team}}", "type": "text" },
+                { "key": "workbook", "type": "file", "src": "" }
+              ]
+            },
+            "url": "{{baseUrl}}/api/payments/import"
           }
         }
       ]
@@ -166,6 +181,18 @@
             "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{userToken}}", "type": "string" }] },
             "method": "GET",
             "url": "{{baseUrl}}/api/payments/{{paymentId}}/invoices"
+          }
+        },
+        {
+          "name": "Import invoices workbook for selected payment",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{userToken}}", "type": "string" }] },
+            "method": "POST",
+            "body": {
+              "mode": "formdata",
+              "formdata": [{ "key": "workbook", "type": "file", "src": "" }]
+            },
+            "url": "{{baseUrl}}/api/payments/{{paymentId}}/invoices/import"
           }
         },
         {

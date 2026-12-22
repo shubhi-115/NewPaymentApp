@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 const API = import.meta.env.VITE_API_URL || `${import.meta.env.BASE_URL.replace(/\/$/, "")}/api`;
-const TEAMS = ["IBS", "MBS", "IMPS", "UPI", "CBDC"];
+const TEAMS = ["IBS", "MBS", "IMPS", "UPI", "CBDC", "RRB"];
 const PREVIEWABLE_FILE = /\.(pdf|png|jpe?g)$/i;
 
 async function request(path, token, options = {}) {
@@ -36,6 +36,8 @@ function App() {
   const [pfNumber, setPfNumber] = useState("");
   const [expanded, setExpanded] = useState(null);
   const [showEntry, setShowEntry] = useState(false);
+  const [showImport, setShowImport] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [previewFile, setPreviewFile] = useState(null);
   const [selectedTeam, setSelectedTeam] = useState("ALL");
   const [selectedType, setSelectedType] = useState("ALL");
@@ -145,6 +147,40 @@ function App() {
     } catch (err) { setError(err.message); }
   }
 
+  async function importPayments(event) {
+    event.preventDefault();
+    const formElement = event.currentTarget;
+    setError("");
+    setImporting(true);
+    try {
+      const result = await request("/payments/import", session.token, {
+        method: "POST", body: new FormData(formElement),
+      });
+      formElement.reset();
+      setShowImport(false);
+      setNotice(`${result.importedCount} payment note${result.importedCount === 1 ? "" : "s"} imported.`);
+      await loadRecords();
+    } catch (err) { setError(err.message); }
+    finally { setImporting(false); }
+  }
+
+  async function importInvoices(event, recordId) {
+    event.preventDefault();
+    const formElement = event.currentTarget;
+    setError("");
+    setImporting(true);
+    try {
+      const result = await request(`/payments/${recordId}/invoices/import`, session.token, {
+        method: "POST", body: new FormData(formElement),
+      });
+      formElement.reset();
+      const invoices = await request(`/payments/${recordId}/invoices`, session.token);
+      setRecords((current) => current.map((item) => item.id === recordId ? { ...item, invoices } : item));
+      setNotice(`${result.importedCount} invoice${result.importedCount === 1 ? "" : "s"} imported.`);
+    } catch (err) { setError(err.message); }
+    finally { setImporting(false); }
+  }
+
   if (!session) {
     return (
       <main className="auth-page">
@@ -214,9 +250,12 @@ function App() {
             <h1>{isAdmin ? "Team overview" : "Payment notes"}</h1>
             <p className="muted">{isAdmin ? "View payment notes across all teams or select a specific team." : `Records for the ${session.team} team.`} Add notes and keep invoice references together.</p>
           </div>
-          <button className="button primary" onClick={() => setShowEntry((value) => !value)}>
-            <span aria-hidden="true">＋</span> New payment note
-          </button>
+          <div className="heading-actions">
+            <button className="button secondary" onClick={() => setShowImport((value) => !value)}>Import Excel</button>
+            <button className="button primary" onClick={() => setShowEntry((value) => !value)}>
+              <span aria-hidden="true">＋</span> New payment note
+            </button>
+          </div>
         </div>
 
         {isAdmin && (
@@ -243,6 +282,18 @@ function App() {
               <label className="full">Payment note file *<input name="paymentNote" type="file" accept=".pdf,application/pdf" required /><span className="field-hint">PDF · Maximum file size: 15 MB</span></label>
             </div>
             <div className="form-actions"><button type="button" className="button quiet" onClick={() => setShowEntry(false)}>Cancel</button><button className="button primary">Save payment note</button></div>
+          </form>
+        )}
+
+        {showImport && (
+          <form className="entry-card import-card" onSubmit={importPayments}>
+            <div className="section-title"><div><h2>Import payment notes</h2><p className="muted">Upload an .xlsx workbook. Every row must be valid; otherwise nothing is imported.</p></div><button type="button" className="icon-button" onClick={() => setShowImport(false)} aria-label="Close">×</button></div>
+            <div className="form-grid">
+              {isAdmin && <label>Team for imported rows *<select name="team" required defaultValue=""><option value="" disabled>Select team</option>{TEAMS.map((team) => <option key={team}>{team}</option>)}</select></label>}
+              <label className={isAdmin ? "" : "full"}>Excel workbook *<input name="workbook" type="file" accept=".xlsx" required /><span className="field-hint">Up to 5,000 rows. File paths must point inside the backend import folder.</span></label>
+            </div>
+            <p className="field-hint import-columns">Required columns: Date submitted, Type, Details, PO Number, Payment Note (local directory path).</p>
+            <div className="form-actions"><button type="button" className="button quiet" onClick={() => setShowImport(false)}>Cancel</button><button className="button primary" disabled={importing}>{importing ? "Importing…" : "Import payment notes"}</button></div>
           </form>
         )}
 
@@ -277,7 +328,8 @@ function App() {
               <tbody>{visibleRecords.map((record) => (
                 <FragmentRow key={record.id} record={record} isAdmin={isAdmin} session={session}
                   expanded={expanded === record.id} onToggle={() => openInvoices(record)}
-                  onAddInvoice={addInvoice} onError={setError} onPreview={setPreviewFile} />
+                  importing={importing} onAddInvoice={addInvoice} onImportInvoices={importInvoices}
+                  onError={setError} onPreview={setPreviewFile} />
               ))}</tbody>
             </table></div>
           )}
@@ -300,7 +352,8 @@ function App() {
   );
 }
 
-function FragmentRow({ record, isAdmin, session, expanded, onToggle, onAddInvoice, onError, onPreview }) {
+function FragmentRow({ record, isAdmin, session, expanded, onToggle, onAddInvoice,
+                       importing, onImportInvoices, onError, onPreview }) {
   async function fetchFile(path) {
     const response = await fetch(`${API}${path}`, {
       headers: { Authorization: "Bearer " + session.token },
@@ -355,6 +408,10 @@ function FragmentRow({ record, isAdmin, session, expanded, onToggle, onAddInvoic
               <button className="download-button" title="Download invoice" aria-label="Download invoice" onClick={() => downloadFile(`/payments/${record.id}/invoices/${invoice.id}/file`, invoice.invoiceFileName)}>↓</button>
             </div> : "—"}</td>
           </tr>)}</tbody></table></div> : <p className="muted no-invoices">No invoices added yet.</p>}
+          <form className="invoice-import-form" onSubmit={(event) => onImportInvoices(event, record.id)}>
+            <label>Import invoice rows from Excel<input name="workbook" type="file" accept=".xlsx" required /><span className="field-hint">Required columns: invoice_no, invoice_date, UTR_no, invoice file (local directory path). Paths must be inside the backend import folder.</span></label>
+            <button className="button secondary" disabled={importing}>{importing ? "Importing…" : "Import invoices"}</button>
+          </form>
           <form className="invoice-form" onSubmit={(event) => onAddInvoice(event, record.id)}>
             <input type="hidden" name="submittedDate" value={record.submittedDate} />
             <label>Invoice no.<input name="invoiceNumber" required maxLength="120" /></label>

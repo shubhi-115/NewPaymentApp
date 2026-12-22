@@ -26,10 +26,13 @@ import org.springframework.web.multipart.MultipartFile;
 public class PaymentController {
     private final PaymentService paymentService;
     private final InvoiceService invoiceService;
+    private final SpreadsheetImportService spreadsheetImportService;
 
-    public PaymentController(PaymentService paymentService, InvoiceService invoiceService) {
+    public PaymentController(PaymentService paymentService, InvoiceService invoiceService,
+                             SpreadsheetImportService spreadsheetImportService) {
         this.paymentService = paymentService;
         this.invoiceService = invoiceService;
+        this.spreadsheetImportService = spreadsheetImportService;
     }
 
     @GetMapping
@@ -52,6 +55,14 @@ public class PaymentController {
         var saved = paymentService.create(authentication.getName(), team,
                 new PaymentService.CreatePaymentRequest(submittedDate, type, details, poNumber), paymentNote);
         return PaymentResponse.from(saved);
+    }
+
+    @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public SpreadsheetImportService.ImportResult importPayments(
+            Authentication authentication,
+            @RequestParam(value = "team", required = false) String team,
+            @RequestPart("workbook") MultipartFile workbook) throws IOException {
+        return spreadsheetImportService.importPayments(authentication.getName(), team, workbook);
     }
 
     @GetMapping("/{id}/payment-note")
@@ -84,6 +95,14 @@ public class PaymentController {
             throws IOException {
         return InvoiceResponse.from(invoiceService.add(authentication.getName(), id,
                 new CreateInvoiceRequest(invoiceNumber, invoiceDate, utrNumber), invoiceFile));
+    }
+
+    @PostMapping(value = "/{id}/invoices/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public SpreadsheetImportService.ImportResult importInvoices(Authentication authentication,
+                                                                 @PathVariable Long id,
+                                                                 @RequestPart("workbook") MultipartFile workbook)
+            throws IOException {
+        return spreadsheetImportService.importInvoices(authentication.getName(), id, workbook);
     }
 
     @GetMapping("/{paymentId}/invoices/{invoiceId}/file")

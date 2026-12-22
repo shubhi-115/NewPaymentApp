@@ -1,8 +1,10 @@
 # Payment Desk
 
-Payment Desk is a team-based payment register for IBS, MBS, IMPS, UPI, and CBDC. The React frontend and Spring Boot Java API are packaged together in a WAR. The Oracle JDBC driver and backend application dependencies are embedded in the WAR; the Oracle database itself and uploaded files are external persistent data and must be backed up separately.
+Payment Desk is a team-based payment register for IBS, MBS, IMPS, UPI, CBDC, and RRB. The React frontend and Spring Boot Java API are packaged together in a WAR. The Oracle JDBC driver and backend application dependencies are embedded in the WAR; the Oracle database itself and uploaded files are external persistent data and must be backed up separately.
 
 For a concise fresh-computer install and run guide, see [SETUP.md](SETUP.md).
+
+The app supports `.xlsx` bulk imports for payment notes and for invoices opened under a selected payment note. Local attachment paths must resolve inside the backend's configured `IMPORT_DIR`; see the setup guide for the workbook headers and examples.
 
 ## Build the WAR
 

@@ -81,11 +81,14 @@ $env:JWT_SECRET = "replace-with-a-random-secret-at-least-32-characters"
 $env:ADMIN_PF_NUMBER = "1234567"
 $env:ADMIN_PASSWORD = $env:APP_PASSWORD
 $env:UPLOAD_DIR = ".\uploads"
+$env:IMPORT_DIR = ".\import-files"
 Set-Location "$HOME\NewPaymentApp\backend"
 mvn spring-boot:run
 ```
 
 For a new database, the admin login is PF **1234567** and the password entered in step 3. Wait for `Started PaymentTrackerApplication`; keep this window running.
+
+On an existing Oracle database, the backend updates team check constraints at startup so the supported teams, including RRB, can be used for signup and payment notes.
 
 ## 5. Start the frontend
 
@@ -99,7 +102,27 @@ npm run dev
 
 Open **http://localhost:5173**. The frontend proxies API calls to the backend on port `8080`. Leave both PowerShell windows and Docker running.
 
-## 6. Optional: test with Postman
+## 6. Import Excel data
+
+Copy the payment-note PDFs and invoice attachments to `backend\import-files` on the computer running the backend. In Excel, refer to these files by a path relative to that folder, such as `notes\payment-note-001.pdf`. Files outside the configured import folder are rejected; successful imports copy them into the app's uploads folder.
+
+Create `.xlsx` workbooks with headers in the first row:
+
+**Payment notes** — in the dashboard, choose **Import Excel**. Admins select the team for the imported rows; regular users import into their own team.
+
+| date_submitted | type | details | po_number | payment_note_file |
+|---|---|---|---|---|
+| 2025-12-01 | Revenue | Example payment | PO-001 | notes\payment-note-001.pdf |
+
+**Invoices** — open **Invoices** for the target payment note, then choose the invoice workbook. Each invoice row is attached to that payment note; no extra matching ID is needed.
+
+| invoice_no | invoice_date | UTR_no | invoice_file |
+|---|---|---|---|
+| INV-001 | 2025-12-01 | UTR-001 | invoices\invoice-001.pdf |
+
+Dates may be Excel date cells or `yyyy-MM-dd`. Type must be `Revenue` or `Expenditure`. Payment dates must be before today, and invoice dates must be on/after their payment date. Payment-note files must be PDF; invoice files may be PDF, PNG, JPG, or JPEG. Workbooks support up to 5,000 data rows and must be 15 MB or smaller; each attachment is limited to 15 MB and combined attachments to 512 MB per workbook. Import is all-or-nothing: if any row is invalid or a file is missing, none of that workbook is inserted and the error identifies the affected rows.
+
+## 7. Optional: test with Postman
 
 Install [Postman](https://www.postman.com/downloads/) and import [the Payment Desk collection](postman/Payment%20Desk.postman_collection.json). Set `adminPfNumber` to `1234567` and `adminPassword` to the password from step 3. Set a different, unused seven-digit `signupPfNumber` and a signup password, then run requests in order. Select local PDF files for payment notes and invoice attachments. PDFs and image invoice attachments have a **Preview** action in the invoice table.
 

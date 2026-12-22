@@ -3,3 +3,4 @@ frontend/dist/
 frontend/.build-tools/
 backend/target/
 backend/uploads/
+backend/import-files/
