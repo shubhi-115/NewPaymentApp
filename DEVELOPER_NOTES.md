@@ -218,6 +218,24 @@ Deploy these in order so each service URL is available for configuring the next 
 
 This split hosting arrangement is more configurable but requires cross-service networking, a production CORS origin, and durable file storage. If you do not need independent frontend releases, serving the React frontend from the backend app is simpler and avoids the separate frontend CORS configuration.
 
+### Hosting on a personal PC
+
+For a small team, the app can run on one always-on PC and use that PC's disk for uploaded files. Build/run the executable WAR so the same Spring Boot process serves both React and the API; users should not use the Vite development server for normal access.
+
+On macOS, create persistent data folders and configure the backend to use them:
+
+```sh
+mkdir -p "$HOME/Library/Application Support/PaymentTracker/uploads"
+mkdir -p "$HOME/Library/Application Support/PaymentTracker/import-files"
+export UPLOAD_DIR="$HOME/Library/Application Support/PaymentTracker/uploads"
+export IMPORT_DIR="$HOME/Library/Application Support/PaymentTracker/import-files"
+java -jar backend/target/payment-tracker-0.0.1-SNAPSHOT.war
+```
+
+Configure the Oracle connection and JWT/admin secrets using the environment-variable instructions above. Oracle must be running on the PC or reachable by it. The app defaults to port `8080`; users on the same trusted Wi-Fi/LAN can open `http://<PC-LAN-IP>:8080`. Find the PC's LAN IP in the operating system's network settings, and allow inbound access only from the trusted local network. The PC must stay powered on, awake, and connected for others to use the app.
+
+For access while away from that LAN, prefer a private VPN such as an organization-managed VPN or a properly restricted device VPN. Avoid router port forwarding or exposing the app directly to the public internet: signup is open, and production HTTPS/access controls must be addressed before public exposure. Never expose Oracle port `1521` publicly. Back up the Oracle database and both data folders together; restoring only the database or only the files can break attachment access.
+
 ## 8. Postman
 
 Import `postman/Payment Desk.postman_collection.json` using **Postman → Import → Files**. Configure its collection variables for the backend URL, admin password, a unique seven-digit signup PF number, signup password, and team. Run the login request before protected API calls. Requests that create accounts/payments/invoices write persistent data. Excel attachment references must resolve on the backend host under `IMPORT_DIR`.
