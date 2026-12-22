@@ -57,6 +57,11 @@ input:focus, select:focus, textarea:focus { border-color: #6b9b8b; box-shadow: 0
 .page-heading .eyebrow { margin-top: 0; }
 .page-heading h1 { margin-bottom: 6px; }
 .page-heading p.muted { margin-bottom: 0; }
+.admin-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: -5px 0 22px; }
+.admin-summary > div { display: grid; gap: 8px; padding: 16px 18px; border: 1px solid #e3ebe5; border-radius: 10px; background: linear-gradient(135deg, #fff, #f1f7f2); }
+.admin-summary span { color: #78827e; font-size: 11px; font-weight: 600; }
+.admin-summary strong { color: #214e42; font-family: "Avenir Next", Avenir, "Segoe UI", sans-serif; font-size: 23px; }
+.admin-summary small { color: #89948e; font-size: 13px; font-weight: 500; }
 .entry-card, .table-card { background: white; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 5px 22px #193e3008; }
 .entry-card { padding: 22px 24px; margin-bottom: 18px; }
 .section-title, .table-heading, .invoice-panel-heading { display: flex; justify-content: space-between; align-items: flex-start; }
@@ -69,6 +74,11 @@ input:focus, select:focus, textarea:focus { border-color: #6b9b8b; box-shadow: 0
 .form-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 19px; }
 .table-heading { align-items: center; padding: 19px 21px; }
 .table-heading .muted { margin-bottom: 0; }
+.table-tools { display: flex; align-items: flex-end; justify-content: flex-end; flex-wrap: wrap; gap: 10px; }
+.team-filter { display: flex; align-items: center; gap: 8px; }
+.team-filter select { min-width: 135px; }
+.search-filter { display: flex; align-items: center; gap: 8px; }
+.search-filter input { min-width: 210px; }
 .table-scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; text-align: left; }
 th { padding: 11px 14px; color: #78847e; background: #f8faf8; border-top: 1px solid #edf0ed; border-bottom: 1px solid #edf0ed; font-size: 10px; font-weight: 700; letter-spacing: .045em; white-space: nowrap; text-transform: uppercase; }
@@ -83,6 +93,8 @@ tbody tr:last-child > td { border-bottom: 0; }
 .file-actions { display: flex; align-items: center; gap: 10px; min-width: 220px; }
 .file-name { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .preview-button { border: 0; padding: 0; background: transparent; }
+.download-button { width: 27px; height: 27px; display: inline-grid; place-items: center; border: 1px solid #dce8df; border-radius: 6px; color: #376f5e; background: #f6faf7; font-size: 16px; }
+.download-button:hover { border-color: #9ebead; background: #edf5f0; }
 .invoice-toggle { border: 0; background: transparent; }
 .file-link:hover, .invoice-toggle:hover { text-decoration: underline; }
 .empty-state { padding: 54px 20px; text-align: center; color: var(--muted); }
@@ -107,12 +119,14 @@ tbody tr:last-child > td { border-bottom: 0; }
 .preview-dialog { width: min(100%, 1000px); height: min(90vh, 780px); display: flex; flex-direction: column; overflow: hidden; border-radius: 12px; background: white; box-shadow: 0 24px 80px #10251f55; }
 .preview-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 15px; padding: 17px 20px; border-bottom: 1px solid var(--line); }
 .preview-header .muted { margin: 4px 0 0; overflow-wrap: anywhere; font-size: 12px; }
-.pdf-preview { flex: 1; width: 100%; min-height: 0; border: 0; background: #f1f3f1; }
+.document-preview { flex: 1; width: 100%; min-height: 0; border: 0; background: #f1f3f1; }
 @media (max-width: 720px) {
   .topbar { padding: 0 17px; }
   .content { width: calc(100% - 30px); margin-top: 30px; }
   .page-heading { align-items: flex-start; flex-direction: column; }
   .user-area { gap: 8px; }
+  .table-tools { width: 100%; justify-content: space-between; }
+  .table-heading { align-items: flex-start; gap: 10px; flex-direction: column; }
   .user-chip { display: none; }
   .username { max-width: 100px; overflow: hidden; text-overflow: ellipsis; }
   .form-grid { grid-template-columns: 1fr; }
@@ -121,4 +135,7 @@ tbody tr:last-child > td { border-bottom: 0; }
   .auth-card { padding: 30px 24px; }
   .preview-backdrop { padding: 10px; }
   .preview-dialog { height: 94vh; }
+  .admin-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .search-filter { flex: 1 1 100%; }
+  .search-filter input { min-width: 0; }
 }

@@ -11,7 +11,7 @@ public class AppUser {
     private Long id;
 
     @Column(name = "USERNAME", nullable = false, length = 80, unique = true)
-    private String username;
+    private String pfNumber;
 
     @Column(name = "PASSWORD_HASH", nullable = false, length = 100)
     private String passwordHash;
@@ -25,15 +25,15 @@ public class AppUser {
 
     protected AppUser() {}
 
-    public AppUser(String username, String passwordHash, Team team, String role) {
-        this.username = username;
+    public AppUser(String pfNumber, String passwordHash, Team team, String role) {
+        this.pfNumber = pfNumber;
         this.passwordHash = passwordHash;
         this.team = team;
         this.role = role;
     }
 
     public Long getId() { return id; }
-    public String getUsername() { return username; }
+    public String getPfNumber() { return pfNumber; }
     public String getPasswordHash() { return passwordHash; }
     public Team getTeam() { return team; }
     public String getRole() { return role; }

@@ -21,16 +21,25 @@ public class Invoice {
     @Column(name = "UTR_NUMBER", length = 120)
     private String utrNumber;
 
+    @Column(name = "INVOICE_FILE_NAME", length = 255)
+    private String invoiceFileName;
+
+    @Column(name = "INVOICE_STORAGE_PATH", length = 500)
+    private String invoiceStoragePath;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "PAYMENT_RECORD_ID", nullable = false)
     private PaymentRecord paymentRecord;
 
     protected Invoice() {}
 
-    public Invoice(String invoiceNumber, LocalDate invoiceDate, String utrNumber, PaymentRecord paymentRecord) {
+    public Invoice(String invoiceNumber, LocalDate invoiceDate, String utrNumber, String invoiceFileName,
+                   String invoiceStoragePath, PaymentRecord paymentRecord) {
         this.invoiceNumber = invoiceNumber;
         this.invoiceDate = invoiceDate;
         this.utrNumber = utrNumber;
+        this.invoiceFileName = invoiceFileName;
+        this.invoiceStoragePath = invoiceStoragePath;
         this.paymentRecord = paymentRecord;
     }
 
@@ -38,5 +47,7 @@ public class Invoice {
     public String getInvoiceNumber() { return invoiceNumber; }
     public LocalDate getInvoiceDate() { return invoiceDate; }
     public String getUtrNumber() { return utrNumber; }
+    public String getInvoiceFileName() { return invoiceFileName; }
+    public String getInvoiceStoragePath() { return invoiceStoragePath; }
     public PaymentRecord getPaymentRecord() { return paymentRecord; }
 }

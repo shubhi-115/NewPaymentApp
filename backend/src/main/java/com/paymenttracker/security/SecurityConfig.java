@@ -23,8 +23,8 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 public class SecurityConfig {
     @Bean
     UserDetailsService userDetailsService(UserRepository users) {
-        return username -> users.findByUsernameIgnoreCase(username)
-                .map(account -> User.withUsername(account.getUsername())
+        return pfNumber -> users.findByPfNumber(pfNumber)
+                .map(account -> User.withUsername(account.getPfNumber())
                         .password(account.getPasswordHash())
                         .authorities("ROLE_" + account.getRole())
                         .build())
@@ -45,6 +45,7 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**").permitAll()
+                        .requestMatchers("/", "/index.html", "/assets/**", "/favicon.ico").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(errors -> errors.authenticationEntryPoint(
                         new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))

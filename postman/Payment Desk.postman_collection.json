@@ -1,0 +1,209 @@
+{
+  "info": {
+    "_postman_id": "bd0f1b12-bd0e-4ab4-91d5-8a67d3e42f10",
+    "name": "Payment Desk API",
+    "description": "Set the collection variables adminPfNumber, adminPassword, signupPfNumber, and signupPassword before running. For file fields, select a local PDF in Postman. Run requests in order.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "adminPfNumber", "value": "1234567" },
+    { "key": "adminPassword", "value": "CHANGE_ME" },
+    { "key": "signupPfNumber", "value": "7654321" },
+    { "key": "signupPassword", "value": "CHANGE_ME" },
+    { "key": "team", "value": "MBS" },
+    { "key": "paymentId", "value": "" },
+    { "key": "invoiceId", "value": "" },
+    { "key": "adminToken", "value": "" },
+    { "key": "userToken", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Admin",
+      "item": [
+        {
+          "name": "Admin login",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pfNumber\": \"{{adminPfNumber}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('Admin login succeeds', function () { pm.response.to.have.status(200); });",
+                "if (pm.response.code === 200) pm.collectionVariables.set('adminToken', pm.response.json().token);"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "List all teams",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/payments"
+          }
+        },
+        {
+          "name": "Filter one team (edit team variable)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/payments?team={{team}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "User authentication",
+      "item": [
+        {
+          "name": "Sign up user (change PF if already registered)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pfNumber\": \"{{signupPfNumber}}\",\n  \"password\": \"{{signupPassword}}\",\n  \"team\": \"{{team}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/auth/signup"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('Signup succeeds', function () { pm.response.to.have.status(200); });",
+                "if (pm.response.code === 200) pm.collectionVariables.set('userToken', pm.response.json().token);"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "Sign in user",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pfNumber\": \"{{signupPfNumber}}\",\n  \"password\": \"{{signupPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('User login succeeds', function () { pm.response.to.have.status(200); });",
+                "if (pm.response.code === 200) pm.collectionVariables.set('userToken', pm.response.json().token);"
+              ]
+            }
+          }]
+        }
+      ]
+    },
+    {
+      "name": "Payments and invoices (run in order)",
+      "item": [
+        {
+          "name": "Create payment note (select a PDF for paymentNote)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{userToken}}", "type": "string" }] },
+            "method": "POST",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "submittedDate", "value": "2025-12-01", "type": "text" },
+                { "key": "type", "value": "REVENUE", "type": "text" },
+                { "key": "details", "value": "Postman test payment note", "type": "text" },
+                { "key": "poNumber", "value": "PO-POSTMAN-001", "type": "text" },
+                { "key": "paymentNote", "type": "file", "src": "" }
+              ]
+            },
+            "url": "{{baseUrl}}/api/payments"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('Payment note created', function () { pm.response.to.have.status(200); });",
+                "if (pm.response.code === 200) pm.collectionVariables.set('paymentId', pm.response.json().id);"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "List user's payment notes",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{userToken}}", "type": "string" }] },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/payments"
+          }
+        },
+        {
+          "name": "Preview payment note (PDF response)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{userToken}}", "type": "string" }] },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/payments/{{paymentId}}/payment-note"
+          }
+        },
+        {
+          "name": "List invoices",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{userToken}}", "type": "string" }] },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/payments/{{paymentId}}/invoices"
+          }
+        },
+        {
+          "name": "Add invoice (select a PDF for invoiceFile)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{userToken}}", "type": "string" }] },
+            "method": "POST",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "invoiceNumber", "value": "INV-POSTMAN-001", "type": "text" },
+                { "key": "invoiceDate", "value": "2025-12-01", "type": "text" },
+                { "key": "utrNumber", "value": "UTR-POSTMAN-001", "type": "text" },
+                { "key": "invoiceFile", "type": "file", "src": "" }
+              ]
+            },
+            "url": "{{baseUrl}}/api/payments/{{paymentId}}/invoices"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('Invoice created', function () { pm.response.to.have.status(200); });",
+                "if (pm.response.code === 200) pm.collectionVariables.set('invoiceId', pm.response.json().id);"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "Preview invoice file (PDF response)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{userToken}}", "type": "string" }] },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/payments/{{paymentId}}/invoices/{{invoiceId}}/file"
+          }
+        }
+      ]
+    }
+  ]
+}

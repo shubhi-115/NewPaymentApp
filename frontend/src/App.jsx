@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 
 const API = import.meta.env.VITE_API_URL || `${import.meta.env.BASE_URL.replace(/\/$/, "")}/api`;
 const TEAMS = ["IBS", "MBS", "IMPS", "UPI", "CBDC"];
+const PREVIEWABLE_FILE = /\.(pdf|png|jpe?g)$/i;
 
 async function request(path, token, options = {}) {
   const headers = { ...(options.headers || {}) };
@@ -10,7 +11,13 @@ async function request(path, token, options = {}) {
   const response = await fetch(`${API}${path}`, { ...options, headers });
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
-    throw new Error(body.message || body.error || `Request failed (${response.status})`);
+    const message = response.status === 401 && token
+      ? "Your sign-in session is no longer valid. Please sign in again."
+      : body.detail || body.message || body.error || `Request failed (${response.status})`;
+    if (response.status === 401 && token) {
+      window.dispatchEvent(new Event("payment-session-expired"));
+    }
+    throw new Error(message);
   }
   if (response.status === 204) return null;
   return response.json();
@@ -26,23 +33,40 @@ function App() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [authMode, setAuthMode] = useState("login");
+  const [pfNumber, setPfNumber] = useState("");
   const [expanded, setExpanded] = useState(null);
   const [showEntry, setShowEntry] = useState(false);
   const [previewFile, setPreviewFile] = useState(null);
+  const [selectedTeam, setSelectedTeam] = useState("ALL");
+  const [selectedType, setSelectedType] = useState("ALL");
+  const [searchTerm, setSearchTerm] = useState("");
 
   useEffect(() => {
     if (!previewFile) return undefined;
     return () => URL.revokeObjectURL(previewFile.url);
   }, [previewFile]);
 
+  useEffect(() => {
+    function expireSession() {
+      localStorage.removeItem("payment-session");
+      setSession(null);
+      setRecords([]);
+      setError("Your sign-in session is no longer valid. Please sign in again.");
+    }
+    window.addEventListener("payment-session-expired", expireSession);
+    return () => window.removeEventListener("payment-session-expired", expireSession);
+  }, []);
+
   const loadRecords = useCallback(async () => {
     if (!session) return;
     setBusy(true);
     setError("");
-    try { setRecords(await request("/payments", session.token)); }
+    const teamFilter = session.role === "ADMIN" && selectedTeam !== "ALL"
+      ? `?team=${encodeURIComponent(selectedTeam)}` : "";
+    try { setRecords(await request(`/payments${teamFilter}`, session.token)); }
     catch (err) { setError(err.message); }
     finally { setBusy(false); }
-  }, [session]);
+  }, [session, selectedTeam]);
 
   useEffect(() => { loadRecords(); }, [loadRecords]);
 
@@ -55,6 +79,10 @@ function App() {
   async function authenticate(event) {
     event.preventDefault();
     setError("");
+    if (!/^[0-9]{7}$/.test(pfNumber)) {
+      setError("PF number must contain exactly 7 digits.");
+      return;
+    }
     const form = new FormData(event.currentTarget);
     const values = Object.fromEntries(form.entries());
     try {
@@ -72,6 +100,10 @@ function App() {
     setError("");
     const formElement = event.currentTarget;
     const form = new FormData(formElement);
+    if (form.get("submittedDate") >= localDateString(new Date())) {
+      setError("Date submitted must be before today.");
+      return;
+    }
     try {
       await request("/payments", session.token, { method: "POST", body: form });
       formElement.reset();
@@ -97,10 +129,13 @@ function App() {
     event.preventDefault();
     const formElement = event.currentTarget;
     const form = new FormData(formElement);
-    const payload = Object.fromEntries(form.entries());
+    if (form.get("invoiceDate") < form.get("submittedDate")) {
+      setError("Invoice date must be on or after the payment submitted date.");
+      return;
+    }
     try {
       await request(`/payments/${recordId}/invoices`, session.token, {
-        method: "POST", body: JSON.stringify(payload),
+        method: "POST", body: form,
       });
       formElement.reset();
       const invoices = await request(`/payments/${recordId}/invoices`, session.token);
@@ -119,7 +154,9 @@ function App() {
           <h1>{authMode === "login" ? "Welcome back" : "Create your account"}</h1>
           <p className="muted">Keep payment notes and invoice references in one place.</p>
           <form onSubmit={authenticate} className="form-stack">
-            <label>Username<input name="username" required autoComplete="username" /></label>
+            <label>PF Number<input name="pfNumber" type="text" required inputMode="numeric" pattern="[0-9]{7}"
+              maxLength="7" minLength="7" title="Enter exactly 7 digits" autoComplete="username"
+              value={pfNumber} onChange={(event) => setPfNumber(event.target.value.replace(/[^0-9]/g, "").slice(0, 7))} /></label>
             <label>Password<input name="password" type="password" required minLength={authMode === "signup" ? 8 : undefined} autoComplete={authMode === "login" ? "current-password" : "new-password"} /></label>
             {authMode === "signup" && (
               <label>Team
@@ -144,27 +181,52 @@ function App() {
   }
 
   const isAdmin = session.role === "ADMIN";
+  const normalizedSearch = searchTerm.trim().toLowerCase();
+  const visibleRecords = records.filter((record) => {
+    if (selectedType !== "ALL" && record.type !== selectedType) return false;
+    if (!normalizedSearch) return true;
+    const searchable = [
+      record.team, record.createdBy, record.submittedDate, record.type, record.details,
+      record.poNumber, record.noteFileName,
+      ...(record.invoices || []).flatMap((invoice) => [
+        invoice.invoiceNumber, invoice.invoiceDate, invoice.utrNumber, invoice.invoiceFileName,
+      ]),
+    ].filter(Boolean).join(" ").toLowerCase();
+    return searchable.includes(normalizedSearch);
+  });
+  const revenueCount = records.filter((record) => record.type === "REVENUE").length;
+  const expenditureCount = records.filter((record) => record.type === "EXPENDITURE").length;
+  const visibleTeamCount = new Set(records.map((record) => record.team)).size;
   return (
     <main className="app-shell">
       <header className="topbar">
         <a className="brand" href="#"><span className="brand-mark small">PD</span><span>Payment Desk</span></a>
         <div className="user-area">
           <span className="user-chip">{isAdmin ? "Administrator · All teams" : `${session.team} team`}</span>
-          <span className="username">{session.username}</span>
+          <span className="username">PF {session.pfNumber}</span>
           <button className="button quiet" onClick={signOut}>Sign out</button>
         </div>
       </header>
       <section className="content">
         <div className="page-heading">
           <div>
-            <p className="eyebrow">PAYMENT REGISTER</p>
-            <h1>Payment notes</h1>
-            <p className="muted">{isAdmin ? "All teams in one view." : `Records for the ${session.team} team.`} Add notes and keep invoice references together.</p>
+            <p className="eyebrow">{isAdmin ? "ADMIN CONTROL CENTER" : "PAYMENT REGISTER"}</p>
+            <h1>{isAdmin ? "Team overview" : "Payment notes"}</h1>
+            <p className="muted">{isAdmin ? "View payment notes across all teams or select a specific team." : `Records for the ${session.team} team.`} Add notes and keep invoice references together.</p>
           </div>
           <button className="button primary" onClick={() => setShowEntry((value) => !value)}>
             <span aria-hidden="true">＋</span> New payment note
           </button>
         </div>
+
+        {isAdmin && (
+          <section className="admin-summary" aria-label="Payment register overview">
+            <div><span>Payment notes</span><strong>{records.length}</strong></div>
+            <div><span>Teams represented</span><strong>{visibleTeamCount} <small>/ {TEAMS.length}</small></strong></div>
+            <div><span>Revenue</span><strong>{revenueCount}</strong></div>
+            <div><span>Expenditure</span><strong>{expenditureCount}</strong></div>
+          </section>
+        )}
 
         {error && <p className="alert page-alert">{error}</p>}
         {notice && <p className="success page-alert" role="status">{notice}<button onClick={() => setNotice("")}>×</button></p>}
@@ -173,25 +235,46 @@ function App() {
           <form className="entry-card" onSubmit={createRecord}>
             <div className="section-title"><div><h2>Payment note details</h2><p className="muted">Fields marked with * are required.</p></div><button type="button" className="icon-button" onClick={() => setShowEntry(false)} aria-label="Close">×</button></div>
             <div className="form-grid">
-              <label>Date submitted *<input name="submittedDate" type="date" required /></label>
+              <label>Date submitted *<input name="submittedDate" type="date" max={previousDateString()} required /></label>
               <label>Type *<select name="type" required defaultValue=""><option value="" disabled>Select type</option><option value="REVENUE">Revenue</option><option value="EXPENDITURE">Expenditure</option></select></label>
               {isAdmin && <label>Team *<select name="team" required defaultValue=""><option value="" disabled>Select team</option>{TEAMS.map((team) => <option key={team}>{team}</option>)}</select></label>}
               <label>PO number<input name="poNumber" maxLength="120" placeholder="e.g. PO/2025/001" /></label>
               <label className="full">Details *<textarea name="details" required maxLength="2000" rows="3" placeholder="Describe this payment" /></label>
-              <label className="full">Payment note file *<input name="paymentNote" type="file" required /><span className="field-hint">Maximum file size: 15 MB</span></label>
+              <label className="full">Payment note file *<input name="paymentNote" type="file" accept=".pdf,application/pdf" required /><span className="field-hint">PDF · Maximum file size: 15 MB</span></label>
             </div>
             <div className="form-actions"><button type="button" className="button quiet" onClick={() => setShowEntry(false)}>Cancel</button><button className="button primary">Save payment note</button></div>
           </form>
         )}
 
         <section className="table-card">
-          <div className="table-heading"><div><h2>All payment notes</h2><p className="muted">{records.length} {records.length === 1 ? "record" : "records"}</p></div><button className="button quiet" onClick={loadRecords}>Refresh</button></div>
-          {busy ? <div className="empty-state">Loading records…</div> : records.length === 0 ? (
-            <div className="empty-state"><div className="empty-icon">↗</div><h3>No payment notes yet</h3><p>Create a payment note to start your register.</p><button className="button secondary" onClick={() => setShowEntry(true)}>Add first note</button></div>
+          <div className="table-heading"><div><h2>{isAdmin ? "All team payment notes" : "All payment notes"}</h2><p className="muted">{visibleRecords.length}{normalizedSearch || selectedType !== "ALL" ? ` of ${records.length}` : ""} {visibleRecords.length === 1 ? "record" : "records"}</p></div>
+            <div className="table-tools">
+              {isAdmin && <label className="team-filter">Team
+                <select value={selectedTeam} onChange={(event) => setSelectedTeam(event.target.value)}>
+                  <option value="ALL">All teams</option>
+                  {TEAMS.map((team) => <option key={team} value={team}>{team}</option>)}
+                </select>
+              </label>}
+              <label className="team-filter">Type
+                <select value={selectedType} onChange={(event) => setSelectedType(event.target.value)}>
+                  <option value="ALL">All types</option>
+                  <option value="REVENUE">Revenue</option>
+                  <option value="EXPENDITURE">Expenditure</option>
+                </select>
+              </label>
+              <label className="search-filter">Search
+                <input type="search" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)}
+                  placeholder="PO, details, invoice, UTR…" />
+              </label>
+              <button className="button quiet" onClick={loadRecords}>Refresh</button>
+            </div>
+          </div>
+          {busy ? <div className="empty-state">Loading records…</div> : visibleRecords.length === 0 ? (
+            <div className="empty-state"><div className="empty-icon">↗</div><h3>{records.length ? "No matching payment notes" : "No payment notes yet"}</h3><p>{records.length ? "Try another search or filter." : "Create a payment note to start your register."}</p>{!records.length && <button className="button secondary" onClick={() => setShowEntry(true)}>Add first note</button>}</div>
           ) : (
             <div className="table-scroll"><table>
               <thead><tr><th>Date submitted</th>{isAdmin && <th>Team</th>}<th>Type</th><th>Details</th><th>PO number</th><th>Payment note</th><th>Invoices</th></tr></thead>
-              <tbody>{records.map((record) => (
+              <tbody>{visibleRecords.map((record) => (
                 <FragmentRow key={record.id} record={record} isAdmin={isAdmin} session={session}
                   expanded={expanded === record.id} onToggle={() => openInvoices(record)}
                   onAddInvoice={addInvoice} onError={setError} onPreview={setPreviewFile} />
@@ -206,10 +289,10 @@ function App() {
         }}>
           <section className="preview-dialog" role="dialog" aria-modal="true" aria-labelledby="preview-title">
             <header className="preview-header">
-              <div><h2 id="preview-title">Payment note preview</h2><p className="muted">{previewFile.name}</p></div>
+              <div><h2 id="preview-title">Document preview</h2><p className="muted">{previewFile.name}</p></div>
               <button className="icon-button" onClick={() => setPreviewFile(null)} aria-label="Close preview">×</button>
             </header>
-            <iframe className="pdf-preview" src={previewFile.url} title={`PDF preview: ${previewFile.name}`} />
+            <iframe className="document-preview" src={previewFile.url} title={`Document preview: ${previewFile.name}`} />
           </section>
         </div>
       )}
@@ -218,32 +301,32 @@ function App() {
 }
 
 function FragmentRow({ record, isAdmin, session, expanded, onToggle, onAddInvoice, onError, onPreview }) {
-  async function fetchNote() {
-    const response = await fetch(`${API}/payments/${record.id}/payment-note`, {
+  async function fetchFile(path) {
+    const response = await fetch(`${API}${path}`, {
       headers: { Authorization: "Bearer " + session.token },
     });
-    if (!response.ok) throw new Error("Unable to retrieve payment note.");
+    if (!response.ok) throw new Error("Unable to retrieve file.");
     return response.blob();
   }
 
-  async function previewNote() {
+  async function previewFile(path, name) {
     onError("");
     try {
-      const blob = await fetchNote();
-      onPreview({ url: URL.createObjectURL(blob), name: record.noteFileName });
+      const blob = await fetchFile(path);
+      onPreview({ url: URL.createObjectURL(blob), name });
     } catch (error) { onError(error.message); }
   }
 
-  async function downloadNote() {
+  async function downloadFile(path, name) {
     onError("");
     try {
-      const blob = await fetchNote();
+      const blob = await fetchFile(`${path}?download=true`);
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = record.noteFileName;
+      anchor.download = name;
       anchor.click();
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (error) { onError(error.message); }
   }
 
@@ -255,41 +338,48 @@ function FragmentRow({ record, isAdmin, session, expanded, onToggle, onAddInvoic
         <td><span className={`type-badge ${record.type.toLowerCase()}`}>{record.type === "REVENUE" ? "Revenue" : "Expenditure"}</span></td>
         <td className="details-cell">{record.details}</td>
         <td>{record.poNumber || "—"}</td>
-        <td><a className="file-link" href={`${API}/payments/${record.id}/payment-note`} onClick={async (event) => {
-          event.preventDefault();
-          onError("");
-          try {
-            const response = await fetch(`${API}/payments/${record.id}/payment-note`, {
-              headers: { Authorization: `Bearer ${session.token}` },
-            });
-            if (!response.ok) throw new Error("Unable to download payment note.");
-            const blob = await response.blob();
-            const url = URL.createObjectURL(blob);
-            const anchor = document.createElement("a");
-            anchor.href = url;
-            anchor.download = record.noteFileName;
-            anchor.click();
-            URL.revokeObjectURL(url);
-          } catch (error) { onError(error.message); }
-        }}>↓ {record.noteFileName}</a>
-          {record.noteFileName.toLowerCase().endsWith(".pdf") && <button className="file-link preview-button" onClick={previewNote}>Preview PDF</button>}
-        </td>
+        <td><div className="file-actions">
+          <span className="file-name">{record.noteFileName}</span>
+          {record.noteFileName.toLowerCase().endsWith(".pdf") && <button className="file-link preview-button" onClick={() => previewFile(`/payments/${record.id}/payment-note`, record.noteFileName)}>Preview</button>}
+          <button className="download-button" title="Download payment note" aria-label="Download payment note" onClick={() => downloadFile(`/payments/${record.id}/payment-note`, record.noteFileName)}>↓</button>
+        </div></td>
         <td><button className="invoice-toggle" onClick={onToggle}>{expanded ? "Hide" : `View ${record.invoices?.length ? `(${record.invoices.length})` : ""}`} invoices</button></td>
       </tr>
       {expanded && <tr className="invoice-row"><td colSpan={isAdmin ? 7 : 6}>
         <div className="invoice-panel">
           <div className="invoice-panel-heading"><div><h3>Invoices</h3><p className="muted">Invoice numbers, dates and UTR references for this payment.</p></div></div>
-          {record.invoices?.length ? <div className="table-scroll"><table className="invoice-table"><thead><tr><th>Invoice no.</th><th>Invoice date</th><th>UTR no.</th></tr></thead><tbody>{record.invoices.map((invoice) => <tr key={invoice.id}><td>{invoice.invoiceNumber}</td><td>{invoice.invoiceDate}</td><td>{invoice.utrNumber || "—"}</td></tr>)}</tbody></table></div> : <p className="muted no-invoices">No invoices added yet.</p>}
+          {record.invoices?.length ? <div className="table-scroll"><table className="invoice-table"><thead><tr><th>Invoice no.</th><th>Invoice date</th><th>UTR no.</th><th>Invoice file</th></tr></thead><tbody>{record.invoices.map((invoice) => <tr key={invoice.id}>
+            <td>{invoice.invoiceNumber}</td><td>{invoice.invoiceDate}</td><td>{invoice.utrNumber || "—"}</td>
+            <td>{invoice.invoiceFileName ? <div className="file-actions"><span className="file-name">{invoice.invoiceFileName}</span>
+              {PREVIEWABLE_FILE.test(invoice.invoiceFileName) && <button className="file-link preview-button" onClick={() => previewFile(`/payments/${record.id}/invoices/${invoice.id}/file`, invoice.invoiceFileName)}>Preview</button>}
+              <button className="download-button" title="Download invoice" aria-label="Download invoice" onClick={() => downloadFile(`/payments/${record.id}/invoices/${invoice.id}/file`, invoice.invoiceFileName)}>↓</button>
+            </div> : "—"}</td>
+          </tr>)}</tbody></table></div> : <p className="muted no-invoices">No invoices added yet.</p>}
           <form className="invoice-form" onSubmit={(event) => onAddInvoice(event, record.id)}>
+            <input type="hidden" name="submittedDate" value={record.submittedDate} />
             <label>Invoice no.<input name="invoiceNumber" required maxLength="120" /></label>
-            <label>Invoice date<input name="invoiceDate" type="date" required /></label>
+            <label>Invoice date<input name="invoiceDate" type="date" min={record.submittedDate} required /></label>
             <label>UTR no.<input name="utrNumber" maxLength="120" /></label>
+            <label>Upload invoice<input name="invoiceFile" type="file" accept=".pdf,.png,.jpg,.jpeg" /><span className="field-hint">Optional · PDF or image</span></label>
             <button className="button secondary">Add invoice</button>
           </form>
         </div>
       </td></tr>}
     </>
   );
+}
+
+function localDateString(date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function previousDateString() {
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  return localDateString(yesterday);
 }
 
 export default App;

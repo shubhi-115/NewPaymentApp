@@ -26,5 +26,5 @@ app:
   jwt-expiration-ms: ${JWT_EXPIRATION_MS:86400000}
   upload-dir: ${UPLOAD_DIR:./uploads}
   admin:
-    username: ${ADMIN_USERNAME:}
+    pf-number: ${ADMIN_PF_NUMBER:}
     password: ${ADMIN_PASSWORD:}

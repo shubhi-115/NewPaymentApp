@@ -5,6 +5,7 @@ import com.paymenttracker.user.AppUser;
 import com.paymenttracker.user.Team;
 import com.paymenttracker.user.UserRepository;
 import java.io.IOException;
+import java.time.LocalDate;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -35,19 +36,30 @@ public class PaymentService {
     }
 
     @Transactional(readOnly = true)
-    public List<PaymentRecord> list(String username) {
-        AppUser user = user(username);
-        return isAdmin(user) ? payments.findAllByOrderBySubmittedDateDescIdDesc()
-                : payments.findByTeamOrderBySubmittedDateDescIdDesc(user.getTeam());
+    public List<PaymentRecord> list(String pfNumber, String requestedTeam) {
+        AppUser user = user(pfNumber);
+        if (!isAdmin(user)) return payments.findByTeamOrderBySubmittedDateDescIdDesc(user.getTeam());
+        if (!StringUtils.hasText(requestedTeam) || "ALL".equalsIgnoreCase(requestedTeam.trim())) {
+            return payments.findAllByOrderBySubmittedDateDescIdDesc();
+        }
+        try {
+            Team team = Team.valueOf(requestedTeam.trim().toUpperCase(Locale.ROOT));
+            return payments.findByTeamOrderBySubmittedDateDescIdDesc(team);
+        } catch (IllegalArgumentException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a valid team.");
+        }
     }
 
     @Transactional
-    public PaymentRecord create(String username, String requestedTeam, CreatePaymentRequest request,
+    public PaymentRecord create(String pfNumber, String requestedTeam, CreatePaymentRequest request,
                                 MultipartFile file) throws IOException {
         if (file == null || file.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Upload a payment note file.");
         }
-        AppUser user = user(username);
+        if (request.submittedDate() == null || !request.submittedDate().isBefore(LocalDate.now())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Date submitted must be before today.");
+        }
+        AppUser user = user(pfNumber);
         Team team = user.getTeam();
         if (isAdmin(user)) {
             if (!StringUtils.hasText(requestedTeam)) {
@@ -59,37 +71,35 @@ public class PaymentService {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a valid team.");
             }
         }
-        String originalName = StringUtils.cleanPath(file.getOriginalFilename() == null
-                ? "payment-note" : file.getOriginalFilename());
-        if (originalName.contains("..")) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid payment note filename.");
-        }
-        Files.createDirectories(uploadDirectory);
-        Path target = uploadDirectory.resolve(UUID.randomUUID().toString()).normalize();
-        if (!target.startsWith(uploadDirectory)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid payment note filename.");
-        }
-        file.transferTo(target);
-        return payments.save(new PaymentRecord(request.submittedDate(), originalName, target.toString(),
+        StoredFile storedFile = store(file, "payment-note");
+        return payments.save(new PaymentRecord(request.submittedDate(), storedFile.originalName(), storedFile.path(),
                 request.type(), request.details().trim(),
                 StringUtils.hasText(request.poNumber()) ? request.poNumber().trim() : null,
-                team, user.getUsername()));
+                team, user.getPfNumber()));
     }
 
     @Transactional(readOnly = true)
-    public PaymentRecord get(String username, Long id) {
-        AppUser user = user(username);
+    public PaymentRecord get(String pfNumber, Long id) {
+        AppUser user = user(pfNumber);
         return (isAdmin(user) ? payments.findById(id)
                 : payments.findByIdAndTeam(id, user.getTeam()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment record not found."));
     }
 
     @Transactional(readOnly = true)
-    public Resource paymentNote(String username, Long id) throws IOException {
-        PaymentRecord payment = get(username, id);
-        Path path = Paths.get(payment.getNoteStoragePath()).normalize();
+    public Resource paymentNote(String pfNumber, Long id) throws IOException {
+        PaymentRecord payment = get(pfNumber, id);
+        return storedFile(payment.getNoteStoragePath());
+    }
+
+    public StoredFile storeInvoiceFile(MultipartFile file) throws IOException {
+        return store(file, "invoice");
+    }
+
+    public Resource storedFile(String storedPath) throws IOException {
+        Path path = Paths.get(storedPath).normalize();
         if (!path.startsWith(uploadDirectory) || !Files.isRegularFile(path)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment note file not found.");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Uploaded file not found.");
         }
         Resource resource = new UrlResource(path.toUri());
         if (!resource.exists() || !resource.isReadable()) {
@@ -98,8 +108,24 @@ public class PaymentService {
         return resource;
     }
 
-    private AppUser user(String username) {
-        return users.findByUsernameIgnoreCase(username)
+    private StoredFile store(MultipartFile file, String fallbackName) throws IOException {
+        if (file == null || file.isEmpty()) return null;
+        String originalName = StringUtils.cleanPath(file.getOriginalFilename() == null
+                ? fallbackName : file.getOriginalFilename());
+        if (originalName.contains("..") || originalName.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid upload filename.");
+        }
+        Files.createDirectories(uploadDirectory);
+        Path target = uploadDirectory.resolve(UUID.randomUUID().toString()).normalize();
+        if (!target.startsWith(uploadDirectory)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid upload filename.");
+        }
+        file.transferTo(target);
+        return new StoredFile(originalName, target.toString());
+    }
+
+    private AppUser user(String pfNumber) {
+        return users.findByPfNumber(pfNumber)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User account not found."));
     }
 
@@ -109,4 +135,6 @@ public class PaymentService {
 
     public record CreatePaymentRequest(java.time.LocalDate submittedDate, PaymentType type,
                                        String details, String poNumber) {}
+
+    public record StoredFile(String originalName, String path) {}
 }

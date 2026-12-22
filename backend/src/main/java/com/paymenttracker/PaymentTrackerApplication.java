@@ -9,7 +9,6 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import java.util.Locale;
 import org.springframework.boot.web.servlet.support.SpringBootServletInitializer;
 
 @SpringBootApplication
@@ -27,19 +26,22 @@ public class PaymentTrackerApplication extends SpringBootServletInitializer {
     CommandLineRunner createConfiguredAdmin(
             UserRepository users,
             PasswordEncoder passwordEncoder,
-            @Value("${app.admin.username:}") String username,
+            @Value("${app.admin.pf-number:}") String pfNumber,
             @Value("${app.admin.password:}") String password) {
         return args -> {
-            if (username.isBlank() && password.isBlank()) return;
-            if (username.isBlank() || password.isBlank()) {
-                throw new IllegalStateException("Set both ADMIN_USERNAME and ADMIN_PASSWORD to configure the admin.");
+            if (pfNumber.isBlank() && password.isBlank()) return;
+            if (pfNumber.isBlank() || password.isBlank()) {
+                throw new IllegalStateException("Set both ADMIN_PF_NUMBER and ADMIN_PASSWORD to configure the admin.");
             }
-            String normalizedUsername = username.trim().toLowerCase(Locale.ROOT);
-            var existing = users.findByUsernameIgnoreCase(normalizedUsername);
+            if (!pfNumber.matches("[0-9]{7}")) {
+                throw new IllegalStateException("ADMIN_PF_NUMBER must contain exactly seven digits.");
+            }
+            String normalizedPfNumber = pfNumber.trim();
+            var existing = users.findByPfNumber(normalizedPfNumber);
             if (existing.isEmpty()) {
-                users.save(new AppUser(normalizedUsername, passwordEncoder.encode(password), null, "ADMIN"));
+                users.save(new AppUser(normalizedPfNumber, passwordEncoder.encode(password), null, "ADMIN"));
             } else if (!"ADMIN".equals(existing.get().getRole())) {
-                throw new IllegalStateException("Configured ADMIN_USERNAME is already assigned to a non-admin account.");
+                throw new IllegalStateException("Configured ADMIN_PF_NUMBER is already assigned to a non-admin account.");
             }
         };
     }
